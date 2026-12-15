@@ -670,6 +670,8 @@ function topicRecord(q,frac){const pts=basePts(q);const t=S.topics[q.t]||[0,0];t
 function dateKey(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function poolForLevel(){return BANK.filter(q=>S.level==='C'||q.lv==='B')}
 function gensForLevel(){return Object.keys(GEN).filter(k=>S.level==='C'||GEN[k].lv==='B')}
+/* bank copies of invitational questions point at the test question that holds their picture */
+const TPIC={}; TESTS.forEach(t=>t.qs.forEach(q=>{if(q.img)TPIC[q.id]=q.img})); BANK.forEach(q=>{if(q.imgFrom&&!q.img&&TPIC[q.imgFrom])q.img=TPIC[q.imgFrom]});
 const BYID={}; BANK.forEach(q=>{BYID[q.id]=q});
 function isRight(id){return !!S.seen[id]&&!S.missed.includes(id)}
 function fcRec(){return S.fc||(S.fc={})}
