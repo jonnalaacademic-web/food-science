@@ -1198,12 +1198,12 @@ const Mock={filter:'all',
 VIEWS.mock=(p,s)=>Mock.render(p,s);
 
 /* ================= 2027 Invitationals ================= */
-const Inv={sel:null,timed:true,filter:'all',
+const Inv={sel:null,timed:true,filter:'all',reviewOpen:null,view:null,
   test(id){return TESTS.find(t=>t.id===id)},
   total(t){return r2(t.qs.reduce((a,q)=>a+ptsOf(q),0))},
   answered(t){const r=RUN.inv[t.id];return t.qs.filter(q=>isAnswered(r.resps[q.id])).length},
-  start(id){const t=Inv.test(id);const now=Date.now();RUN.inv[id]={phase:'running',timed:Inv.timed,resps:{},startAt:now,endAt:now+t.mins*60000,graded:{}};Inv.filter='all';saveRun()},
-  submit(id){const r=RUN.inv[id],t=Inv.test(id);if(!r||r.phase!=='running')return;r.phase='done';r.usedMs=Math.min(Date.now()-r.startAt,r.timed?t.mins*60000:Infinity);
+  start(id){Inv.reviewOpen=null;Inv.view=null;const t=Inv.test(id);const now=Date.now();RUN.inv[id]={phase:'running',timed:Inv.timed,resps:{},startAt:now,endAt:now+t.mins*60000,graded:{}};Inv.filter='all';saveRun()},
+  submit(id){const r=RUN.inv[id],t=Inv.test(id);if(!r||r.phase!=='running')return;Inv.reviewOpen=null;r.phase='done';r.usedMs=Math.min(Date.now()-r.startAt,r.timed?t.mins*60000:Infinity);
     t.qs.forEach(q=>{if(q.k!=='short')topicRecord(q,grade(q,r.resps[q.id]).frac)});Inv.saveScore(id);saveRun();
     if(current==='inv'){show('inv');window.scrollTo({top:0})}},
   totals(t,rr){const r=rr||RUN.inv[t.id];const per={auto:[0,0],written:[0,0],tf:[0,0],mc:[0,0],multi:[0,0]};let e=0,p=0;
@@ -1223,11 +1223,12 @@ const Inv={sel:null,timed:true,filter:'all',
     const t=Inv.test(Inv.sel), r=RUN.inv[t.id];
     if(r&&r.phase==='running'&&r.timed&&Date.now()>=r.endAt){Inv.submit(t.id);return}
     pk.append(el('h2',null,'2027 Invitationals'),el('p','small','Full tests from this season’s invitationals: same questions, order, points and answer keys as the tournament papers.'));
-    const pl=el('div','plist');TESTS.forEach(x=>{const s=Inv.status(x);pl.append(pitem(x.title,`${x.qs.length} Qs · ${Inv.total(x)} pts`,s.txt,x.id===Inv.sel,()=>{Inv.sel=x.id;Inv.view=null;Inv.filter='all';show('inv');window.scrollTo({top:0})},s.bar.length?s.bar:[[0,'g']]))});pk.append(pl);
-    if(r){const d=el('details','invnav');d.open=window.innerWidth>=1000;d.append(el('summary',null,'Jump to a question'));const strip=el('div','strip');
-      t.qs.forEach((q,i)=>{let cls='';if(r.phase==='running')cls=isAnswered(r.resps[q.id])?'a':'';else cls=markOf(q,r.resps[q.id]);const b=el('button','chip '+cls,String(i+1));b.type='button';b.id='invn-'+i;b.setAttribute('aria-label','Question '+(i+1));
-        b.addEventListener('click',()=>{if(r.phase==='done'&&Inv.filter!=='all'&&!document.getElementById('iq-'+(i+1))){Inv.filter='all';show('inv')}jumpTo('iq-'+(i+1))});strip.append(b)});d.append(strip);
-      if(r.phase==='done'){const k=el('div','invkey small');[['g','✓','full'],['h','½','partial'],['r','✗','none'],['u','?','grade it']].forEach(([c,s,l])=>{k.append(el('span','chip '+c,s),document.createTextNode(l+' '))});d.append(k)}
+    const pl=el('div','plist');TESTS.forEach(x=>{const s=Inv.status(x);pl.append(pitem(x.title,`${x.qs.length} Qs · ${Inv.total(x)} pts`,s.txt,x.id===Inv.sel,()=>{Inv.sel=x.id;Inv.view=null;Inv.reviewOpen=null;Inv.filter='all';show('inv');window.scrollTo({top:0})},s.bar.length?s.bar:[[0,'g']]))});pk.append(pl);
+    let ra=r;if(Inv.view&&Inv.view.id===t.id){const aa=archOf(t.id,Inv.view.startAt);if(aa){aa.phase='done';ra=aa}}
+    if(ra&&(ra.phase==='running'||Inv.reviewOpen===ra.startAt)){const d=el('details','invnav');d.open=window.innerWidth>=1000;d.append(el('summary',null,'Jump to a question'));const strip=el('div','strip');
+      t.qs.forEach((q,i)=>{let cls='';if(ra.phase==='running')cls=isAnswered(ra.resps[q.id])?'a':'';else cls=markOf(q,ra.resps[q.id]);const b=el('button','chip '+cls,String(i+1));b.type='button';b.id='invn-'+i;b.setAttribute('aria-label','Question '+(i+1));
+        b.addEventListener('click',()=>{if(ra.phase==='done'&&Inv.filter!=='all'&&!document.getElementById('iq-'+(i+1))){Inv.filter='all';show('inv')}jumpTo('iq-'+(i+1))});strip.append(b)});d.append(strip);
+      if(ra.phase==='done'){const k=el('div','invkey small');[['g','✓','full'],['h','½','partial'],['r','✗','none'],['u','?','grade it']].forEach(([c,s,l])=>{k.append(el('span','chip '+c,s),document.createTextNode(l+' '))});d.append(k)}
       pk.append(d)}
     if(Inv.view&&Inv.view.id===t.id){const a=archOf(t.id,Inv.view.startAt);if(a){a.phase='done';return Inv.results(t,a,st,true)}Inv.view=null}
     if(!r) return Inv.intro(t,st);
@@ -1254,8 +1255,13 @@ const Inv={sel:null,timed:true,filter:'all',
       const tx=el('span','tx');tx.append(el('b',null,'Attempt '+(i+1)),document.createTextNode(` · ${when} · ${x.e} / ${x.p} pts · ${x.timed?'timed':'untimed'}${x.min?`, ${x.min} min`:''}`));
       if(dp!=null)tx.append(el('span','small',` · ${dp>0?'+':''}${dp}% vs attempt ${i}`));
       li.append(tx);
-      if(x.t===curStart){li.append(el('span','small','viewing'))}
-      else if(has){const b=el('button','btn small','Review');b.type='button';b.addEventListener('click',()=>{Inv.view={id:t.id,startAt:x.t};show('inv');window.scrollTo({top:0})});li.append(b)}
+      if(has){const open=Inv.reviewOpen===x.t;li.classList.add('click');
+        const b=el('button','btn small',open?'Hide review':'Review');b.type='button';b.setAttribute('aria-expanded',open?'true':'false');
+        b.addEventListener('click',(ev)=>{ev.stopPropagation();
+          if(open){Inv.reviewOpen=null;show('inv');return}
+          Inv.reviewOpen=x.t;const R=RUN.inv[t.id];Inv.view=(R&&R.phase==='done'&&R.startAt===x.t)?null:{id:t.id,startAt:x.t};Inv.filter='all';
+          show('inv');setTimeout(()=>jumpTo('answerReview'),60)});
+        li.addEventListener('click',(ev)=>{if(ev.target!==b)b.click()});li.append(b)}
       else li.append(el('span','small','answers not saved'));
       l.append(li)});
     c.append(l)},
@@ -1294,8 +1300,8 @@ const Inv={sel:null,timed:true,filter:'all',
     cell('auto','Graded for you');cell('written','Written (you grade)');cell('tf','True / false');cell('mc','Multiple choice');cell('multi','Mark all correct');res.append(ss);
     const ungEl=el('p','small');const paintUng=()=>{const u=t.qs.filter(q=>q.k==='short'&&(r.resps[q.id]||{}).got==null).length;ungEl.textContent=u?`${u} written answer${u===1?'':'s'} still need grading. They count as 0 until you give yourself points below.`:'';ungEl.hidden=!u};paintUng();res.append(ungEl);
     const a=el('div','btns');a.style.marginTop='12px';
-    if(past){const bb=el('button','btn','← Back to all attempts');bb.type='button';bb.addEventListener('click',()=>{Inv.view=null;show('inv');window.scrollTo({top:0})});a.append(bb)}
-    const rb=el('button',past?'btn quiet':'btn','Retake this test');rb.type='button';rb.addEventListener('click',()=>{Inv.view=null;if(RUN.inv[t.id]&&RUN.inv[t.id].phase==='running'&&!past)return;delete RUN.inv[t.id];saveRun();show('inv');window.scrollTo({top:0})});a.append(rb);res.append(a);
+    if(past){const bb=el('button','btn','← Back to all attempts');bb.type='button';bb.addEventListener('click',()=>{Inv.view=null;Inv.reviewOpen=null;show('inv');window.scrollTo({top:0})});a.append(bb)}
+    const rb=el('button',past?'btn quiet':'btn','Retake this test');rb.type='button';rb.addEventListener('click',()=>{Inv.view=null;Inv.reviewOpen=null;if(RUN.inv[t.id]&&RUN.inv[t.id].phase==='running'&&!past)return;delete RUN.inv[t.id];saveRun();show('inv');window.scrollTo({top:0})});a.append(rb);res.append(a);
     Inv.attempts(t,res,r.startAt);st.append(res);
     const pv=idx>0?archOf(t.id,hist[idx-1].t):null;
     if(pv){const cmp=el('div','card');cmp.append(el('div','eyebrow','Compared with attempt '+idx));
@@ -1304,7 +1310,8 @@ const Inv={sel:null,timed:true,filter:'all',
       const row=(lab,arr,cls)=>{const d=el('div');d.style.margin='8px 0';d.append(el('b',null,lab+' ('+arr.length+') '));if(!arr.length)d.append(el('span','small','none'));arr.forEach(n=>{const b=el('button','chip '+cls,String(n));b.type='button';b.setAttribute('aria-label','Question '+n);b.addEventListener('click',()=>{if(Inv.filter!=='all'&&!document.getElementById('iq-'+n)){Inv.filter='all';show('inv')}jumpTo('iq-'+n)});d.append(b,document.createTextNode(' '))});cmp.append(d)};
       row('Fixed since last time',fx,'g');row('Still missed',sm,'r');row('Newly missed',nw,'h');
       cmp.append(el('p','small','Counts a question as right only when it earned full points. Tap a number to jump to it in the review below.'));st.append(cmp)}
-    const rv=el('div','card paper');rv.append(el('div','eyebrow','Answer review'),el('p','small','Green is the correct answer, red is a wrong pick. For written answers, compare with the expected answer and tap your points.'),reviewFilterSeg(Inv.filter,f=>{Inv.filter=f;show('inv')}));
+    if(Inv.reviewOpen!==r.startAt){const hint=el('div','card');hint.append(el('p','small','Answers are hidden. Tap “Review” on any attempt above to review its questions and your answers.'));st.append(hint);return}
+    const rv=el('div','card paper');rv.id='answerReview';rv.append(el('div','eyebrow','Answer review'),el('p','small','Green is the correct answer, red is a wrong pick. For written answers, compare with the expected answer and tap your points.'),reviewFilterSeg(Inv.filter,f=>{Inv.filter=f;show('inv')}));
     rv.lastChild.style.margin='8px 0 4px';const hr=el('div','paperhead');hr.style.margin='10px 0 0';rv.append(hr);
     let shown=0;t.qs.forEach((q,i)=>{if(!passesFilter(Inv.filter,q,r.resps[q.id]))return;shown++;const holder=el('div');
       const draw=()=>{holder.innerHTML='';holder.append(paperItem(q,i+1,{idp:'iq-',mode:'review',resp:r.resps[q.id],onGrade:q.k==='short'?(v)=>{
