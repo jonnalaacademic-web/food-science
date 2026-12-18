@@ -1200,19 +1200,22 @@ VIEWS.mock=(p,s)=>Mock.render(p,s);
 /* ================= 2027 Invitationals ================= */
 const Inv={sel:null,timed:true,filter:'all',reviewOpen:null,view:null,
   test(id){return TESTS.find(t=>t.id===id)},
+  /* a retake of missed questions is the same test cut down to the questions in r.only */
+  vt(b,r){if(!r||!r.only)return b;const qs=b.qs.filter(q=>r.only.includes(q.id));const tot=b.qs.reduce((a,q)=>a+ptsOf(q),0)||1,sub=qs.reduce((a,q)=>a+ptsOf(q),0);
+    return {...b,qs,sub:qs.length,title:b.title+' · missed questions',mins:Math.max(5,Math.ceil(b.mins*sub/tot))}},
   total(t){return r2(t.qs.reduce((a,q)=>a+ptsOf(q),0))},
   answered(t){const r=RUN.inv[t.id];return t.qs.filter(q=>isAnswered(r.resps[q.id])).length},
-  start(id){Inv.reviewOpen=null;Inv.view=null;const t=Inv.test(id);const now=Date.now();RUN.inv[id]={phase:'running',timed:Inv.timed,resps:{},startAt:now,endAt:now+t.mins*60000,graded:{}};Inv.filter='all';saveRun()},
-  submit(id){const r=RUN.inv[id],t=Inv.test(id);if(!r||r.phase!=='running')return;Inv.reviewOpen=null;r.phase='done';r.usedMs=Math.min(Date.now()-r.startAt,r.timed?t.mins*60000:Infinity);
+  start(id,only,from){Inv.reviewOpen=null;Inv.view=null;const now=Date.now();const r0={phase:'running',timed:Inv.timed,resps:{},startAt:now,graded:{}};if(only){r0.only=only;r0.from=from}const t=Inv.vt(Inv.test(id),r0);r0.endAt=now+t.mins*60000;RUN.inv[id]=r0;Inv.filter='all';saveRun()},
+  submit(id){const r=RUN.inv[id],t=Inv.vt(Inv.test(id),r);if(!r||r.phase!=='running')return;Inv.reviewOpen=null;r.phase='done';r.usedMs=Math.min(Date.now()-r.startAt,r.timed?t.mins*60000:Infinity);
     t.qs.forEach(q=>{if(q.k!=='short')topicRecord(q,grade(q,r.resps[q.id]).frac)});Inv.saveScore(id);saveRun();
     if(current==='inv'){show('inv');window.scrollTo({top:0})}},
   totals(t,rr){const r=rr||RUN.inv[t.id];const per={auto:[0,0],written:[0,0],tf:[0,0],mc:[0,0],multi:[0,0]};let e=0,p=0;
     t.qs.forEach(q=>{const f=grade(q,r.resps[q.id]).frac,pt=ptsOf(q);e+=f*pt;p+=pt;const b=q.k==='short'?per.written:per.auto;b[0]+=f*pt;b[1]+=pt;if(per[q.k]){per[q.k][0]+=f*pt;per[q.k][1]+=pt}});
     Object.values(per).forEach(x=>{x[0]=r2(x[0]);x[1]=r2(x[1])});return {e:r2(e),p:r2(p),per}},
-  saveScore(id,rr){const r=rr||RUN.inv[id],t=Inv.test(id),tt=Inv.totals(t,r);const h=S.inv[id]||(S.inv[id]=[]);
-    const L=ARCH[id]||(ARCH[id]=[]);const snap=JSON.parse(JSON.stringify({startAt:r.startAt,timed:r.timed,usedMs:r.usedMs||0,resps:r.resps,graded:r.graded||{},e:tt.e,p:tt.p}));const ai=L.findIndex(a=>a.startAt===r.startAt);if(ai>=0)L[ai]=snap;else L.push(snap);saveArch();const old=h.find(x=>x.t===r.startAt);
-    const rec={t:r.startAt,d:dateKey(new Date(r.startAt)),e:tt.e,p:tt.p,timed:r.timed,min:Math.round((r.usedMs||0)/60000)};if(old)Object.assign(old,rec);else h.push(rec);save()},
-  status(t){const r=RUN.inv[t.id],h=S.inv[t.id]||[],n=t.qs.length;
+  saveScore(id,rr){const r=rr||RUN.inv[id],t=Inv.vt(Inv.test(id),r),tt=Inv.totals(t,r);const h=S.inv[id]||(S.inv[id]=[]);
+    const L=ARCH[id]||(ARCH[id]=[]);const snap=JSON.parse(JSON.stringify({startAt:r.startAt,timed:r.timed,usedMs:r.usedMs||0,resps:r.resps,graded:r.graded||{},e:tt.e,p:tt.p,only:r.only,from:r.from}));const ai=L.findIndex(a=>a.startAt===r.startAt);if(ai>=0)L[ai]=snap;else L.push(snap);saveArch();const old=h.find(x=>x.t===r.startAt);
+    const rec={t:r.startAt,d:dateKey(new Date(r.startAt)),e:tt.e,p:tt.p,timed:r.timed,min:Math.round((r.usedMs||0)/60000)};if(r.only){rec.sub=r.only.length;rec.from=r.from}if(old)Object.assign(old,rec);else h.push(rec);save()},
+  status(t){const r=RUN.inv[t.id],h=(S.inv[t.id]||[]).filter(x=>!x.sub);t=Inv.vt(t,r);const n=t.qs.length;
     if(r&&r.phase==='running'){const a=Inv.answered(t);return {txt:`In progress · ${a}/${n}`,bar:[[a/n,'a']]}}
     if(r&&r.phase==='done'){const tt=Inv.totals(t);const ung=t.qs.filter(q=>q.k==='short'&&(r.resps[q.id]||{}).got==null).length;return {txt:`${Math.round(tt.e/tt.p*100)}%`+(ung?` · ${ung} to grade`:''),bar:[[tt.e/tt.p,'g']]}}
     if(h.length){const best=Math.max(...h.map(x=>x.p?x.e/x.p:0));return {txt:`Best ${Math.round(best*100)}%`,bar:[[best,'g']]}}
@@ -1220,7 +1223,7 @@ const Inv={sel:null,timed:true,filter:'all',reviewOpen:null,view:null,
   render(pk,st){
     if(!TESTS.length){pk.append(el('h2',null,'2027 Invitationals'));const c=el('div','card');c.append(cardHead('2027 Invitationals','No tests loaded'),el('p','small','This copy of the questions file doesn’t have the 2027 invitationals yet. Run build-app.mjs again and upload the new data.js.'));st.append(c);return}
     if(!Inv.sel||!Inv.test(Inv.sel)) Inv.sel=(TESTS.find(t=>RUN.inv[t.id]&&RUN.inv[t.id].phase==='running')||TESTS[0]).id;
-    const t=Inv.test(Inv.sel), r=RUN.inv[t.id];
+    const base=Inv.test(Inv.sel), r=RUN.inv[base.id], t=Inv.vt(base,r);
     if(r&&r.phase==='running'&&r.timed&&Date.now()>=r.endAt){Inv.submit(t.id);return}
     pk.append(el('h2',null,'2027 Invitationals'),el('p','small','Full tests from this season’s invitationals: same questions, order, points and answer keys as the tournament papers.'));
     const pl=el('div','plist');TESTS.forEach(x=>{const s=Inv.status(x);pl.append(pitem(x.title,`${x.qs.length} Qs · ${Inv.total(x)} pts`,s.txt,x.id===Inv.sel,()=>{Inv.sel=x.id;Inv.view=null;Inv.reviewOpen=null;Inv.filter='all';show('inv');window.scrollTo({top:0})},s.bar.length?s.bar:[[0,'g']]))});pk.append(pl);
@@ -1230,13 +1233,13 @@ const Inv={sel:null,timed:true,filter:'all',reviewOpen:null,view:null,
         b.addEventListener('click',()=>{if(ra.phase==='done'&&Inv.filter!=='all'&&!document.getElementById('iq-'+(i+1))){Inv.filter='all';show('inv')}jumpTo('iq-'+(i+1))});strip.append(b)});d.append(strip);
       if(ra.phase==='done'){const k=el('div','invkey small');[['g','✓','full'],['h','½','partial'],['r','✗','none'],['u','?','grade it']].forEach(([c,s,l])=>{k.append(el('span','chip '+c,s),document.createTextNode(l+' '))});d.append(k)}
       pk.append(d)}
-    if(Inv.view&&Inv.view.id===t.id){const a=archOf(t.id,Inv.view.startAt);if(a){a.phase='done';return Inv.results(t,a,st,true)}Inv.view=null}
+    if(Inv.view&&Inv.view.id===t.id){const a=archOf(t.id,Inv.view.startAt);if(a){a.phase='done';return Inv.results(Inv.vt(base,a),a,st,true)}Inv.view=null}
     if(!r) return Inv.intro(t,st);
     if(r.phase==='running') return Inv.running(t,r,st);
     return Inv.results(t,r,st);
   },
   attempts(t,c,curStart){
-    const h=S.inv[t.id]||[];if(!h.length)return;c.append(el('div','flabel','Your attempts · '+h.length));
+    const hh=S.inv[t.id]||[];if(!hh.length)return;const h=hh.filter(x=>!x.sub);c.append(el('div','flabel','Your attempts · '+hh.length));
     if(h.length>=2){
       const pc=h.map(x=>x.p?Math.round(x.e/x.p*100):0),first=pc[0],last=pc[pc.length-1],best=Math.max(...pc),d=last-first;
       const sm=el('p','small');sm.append(document.createTextNode('First '+first+'% → latest '+last+'% '),el('b',null,'('+(d>0?'+':'')+d+'%)'),document.createTextNode(' · best '+best+'% · '+(pc[pc.length-1]>=pc[pc.length-2]?'up':'down')+' '+Math.abs(last-pc[pc.length-2])+'% from your last try'));c.append(sm);
@@ -1248,12 +1251,12 @@ const Inv={sel:null,timed:true,filter:'all',reviewOpen:null,view:null,
       pc.forEach((v,i)=>{mk('circle',{cx:X(i),cy:Y(v),r:4.5,fill:'var(--accent,#2f6f4f)'});mk('text',{x:X(i),y:Y(v)-9,'text-anchor':'middle','font-size':'11','font-weight':'700',fill:'currentColor'},v+'%');mk('text',{x:X(i),y:H-7,'text-anchor':'middle','font-size':'10',fill:'currentColor','fill-opacity':'.6'},String(i+1))});
       const wrap=el('div');wrap.append(sv);c.append(wrap,el('p','small','Attempt number along the bottom.'))}
     const l=el('ul','qlist');
-    h.forEach((x,i)=>{const pct=x.p?Math.round(x.e/x.p*100):0,prev=i?h[i-1]:null,dp=prev&&prev.p?pct-Math.round(prev.e/prev.p*100):null;
+    let fi=0;hh.forEach((x,i0)=>{const sub=!!x.sub,i=sub?-1:fi++,pct=x.p?Math.round(x.e/x.p*100):0,prev=i>0?h[i-1]:null,dp=prev&&prev.p?pct-Math.round(prev.e/prev.p*100):null;
       const when=new Date(x.t).toLocaleString([],{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
       const li=el('li');const has=!!archOf(t.id,x.t);
       li.append(el('span','mk '+(pct>=80?'g':pct>=50?'h':'r'),pct+'%'));
-      const tx=el('span','tx');tx.append(el('b',null,'Attempt '+(i+1)),document.createTextNode(` · ${when} · ${x.e} / ${x.p} pts · ${x.timed?'timed':'untimed'}${x.min?`, ${x.min} min`:''}`));
-      if(dp!=null)tx.append(el('span','small',` · ${dp>0?'+':''}${dp}% vs attempt ${i}`));
+      const tx=el('span','tx');tx.append(el('b',null,sub?'Missed retake':'Attempt '+(i+1)),document.createTextNode(` · ${when} · ${x.e} / ${x.p} pts · ${sub?x.sub+' questions · ':''}${x.timed?'timed':'untimed'}${x.min?`, ${x.min} min`:''}`));
+      if(dp!=null&&!sub)tx.append(el('span','small',` · ${dp>0?'+':''}${dp}% vs attempt ${i}`));
       li.append(tx);
       if(has){const open=Inv.reviewOpen===x.t;li.classList.add('click');
         const b=el('button','btn small',open?'Hide review':'Review');b.type='button';b.setAttribute('aria-expanded',open?'true':'false');
@@ -1293,18 +1296,23 @@ const Inv={sel:null,timed:true,filter:'all',reviewOpen:null,view:null,
   },
   results(t,r,st,past){
     const tt=Inv.totals(t,r);const res=el('div','card qcard');
-    const hist=S.inv[t.id]||[];const idx=hist.findIndex(x=>x.t===r.startAt);
-    res.append(cardHead(`${t.title} · ${past?'attempt '+(idx+1)+' · '+new Date(r.startAt).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}):'results'} · ${Math.max(1,Math.round((r.usedMs||0)/60000))} min`,null));
+    const hist=S.inv[t.id]||[];const idx=hist.findIndex(x=>x.t===r.startAt);const fulls=hist.filter(x=>!x.sub);const fidx=fulls.findIndex(x=>x.t===r.startAt);
+    res.append(cardHead(`${t.title} · ${past?(r.only?'missed retake':'attempt '+(fidx+1))+' · '+new Date(r.startAt).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}):'results'} · ${Math.max(1,Math.round((r.usedMs||0)/60000))} min`,null));
     const sc=el('div','score',Math.round(tt.e/tt.p*100)+'%');const pe=el('div',null,`${tt.e} of ${tt.p} points`);res.append(sc,pe);
     const ss=el('div','secscore');const cells={};const cell=(k,l)=>{if(!tt.per[k][1])return;const d=el('div');const nn=el('div','n',`${tt.per[k][0]} / ${tt.per[k][1]}`);cells[k]=nn;d.append(nn,el('div','l',l));ss.append(d)};
     cell('auto','Graded for you');cell('written','Written (you grade)');cell('tf','True / false');cell('mc','Multiple choice');cell('multi','Mark all correct');res.append(ss);
     const ungEl=el('p','small');const paintUng=()=>{const u=t.qs.filter(q=>q.k==='short'&&(r.resps[q.id]||{}).got==null).length;ungEl.textContent=u?`${u} written answer${u===1?'':'s'} still need grading. They count as 0 until you give yourself points below.`:'';ungEl.hidden=!u};paintUng();res.append(ungEl);
     const a=el('div','btns');a.style.marginTop='12px';
     if(past){const bb=el('button','btn','← Back to all attempts');bb.type='button';bb.addEventListener('click',()=>{Inv.view=null;Inv.reviewOpen=null;show('inv');window.scrollTo({top:0})});a.append(bb)}
-    const rb=el('button',past?'btn quiet':'btn','Retake this test');rb.type='button';rb.addEventListener('click',()=>{Inv.view=null;Inv.reviewOpen=null;if(RUN.inv[t.id]&&RUN.inv[t.id].phase==='running'&&!past)return;delete RUN.inv[t.id];saveRun();show('inv');window.scrollTo({top:0})});a.append(rb);res.append(a);
+    const rb=el('button',past?'btn quiet':'btn','Retake this test');rb.type='button';rb.addEventListener('click',()=>{Inv.view=null;Inv.reviewOpen=null;if(RUN.inv[t.id]&&RUN.inv[t.id].phase==='running'&&!past)return;delete RUN.inv[t.id];saveRun();show('inv');window.scrollTo({top:0})});a.append(rb);
+    const missed=t.qs.filter(q=>grade(q,r.resps[q.id]).frac<1).map(q=>q.id);
+    const mb=el('button','btn',missed.length?`Retake missed questions (${missed.length})`:'No missed questions');mb.type='button';mb.disabled=!missed.length;
+    mb.addEventListener('click',()=>{const cur=RUN.inv[t.id];if(cur&&cur.phase==='running'&&!past)return;Inv.start(t.id,missed,r.startAt);show('inv');window.scrollTo({top:0})});a.append(mb);
+    res.append(a);
+    const ug=t.qs.filter(q=>q.k==='short'&&(r.resps[q.id]||{}).got==null).length;if(ug&&missed.length)res.append(el('p','small',`Tip: ${ug} written answer${ug===1?' is':'s are'} not graded yet, so ${ug===1?'it counts':'they count'} as missed. Grade them below first for an accurate list.`));
     Inv.attempts(t,res,r.startAt);st.append(res);
-    const pv=idx>0?archOf(t.id,hist[idx-1].t):null;
-    if(pv){const cmp=el('div','card');cmp.append(el('div','eyebrow','Compared with attempt '+idx));
+    const pv=r.only?archOf(t.id,r.from):(fidx>0?archOf(t.id,fulls[fidx-1].t):null);
+    if(pv){const cmp=el('div','card');cmp.append(el('div','eyebrow',r.only?'Compared with the attempt these questions came from':'Compared with attempt '+fidx));
       const full=(q,rs)=>grade(q,rs).frac>=1;const fx=[],sm=[],nw=[];
       t.qs.forEach((q,i)=>{const a=full(q,pv.resps[q.id]),b=full(q,r.resps[q.id]);if(!a&&b)fx.push(i+1);else if(!a&&!b)sm.push(i+1);else if(a&&!b)nw.push(i+1)});
       const row=(lab,arr,cls)=>{const d=el('div');d.style.margin='8px 0';d.append(el('b',null,lab+' ('+arr.length+') '));if(!arr.length)d.append(el('span','small','none'));arr.forEach(n=>{const b=el('button','chip '+cls,String(n));b.type='button';b.setAttribute('aria-label','Question '+n);b.addEventListener('click',()=>{if(Inv.filter!=='all'&&!document.getElementById('iq-'+n)){Inv.filter='all';show('inv')}jumpTo('iq-'+n)});d.append(b,document.createTextNode(' '))});cmp.append(d)};
